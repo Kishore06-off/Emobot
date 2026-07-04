@@ -1,0 +1,34 @@
+[
+  {
+    "text": "Everything feels perfectly balanced right now.",
+    "target": {"luminos": 0.5, "calmos": 0.8, "rushite": 0.2, "tensin": 0.2, "bondin": 0.5}
+  },
+  {
+    "text": "I feel so safe and connected to you.",
+    "target": {"luminos": 0.7, "calmos": 0.6, "rushite": 0.2, "tensin": 0.1, "bondin": 0.9}
+  },
+  {
+    "text": "What is going on?! I'm panicking!",
+    "target": {"luminos": 0.2, "calmos": 0.1, "rushite": 0.9, "tensin": 0.8, "bondin": 0.3}
+  },
+  {
+    "text": "Please, just leave me alone. I don't trust this.",
+    "target": {"luminos": 0.1, "calmos": 0.2, "rushite": 0.3, "tensin": 0.7, "bondin": 0.1}
+  },
+  {
+    "text": "I'm really excited, but also a bit nervous!",
+    "target": {"luminos": 0.8, "calmos": 0.3, "rushite": 0.7, "tensin": 0.6, "bondin": 0.6}
+  },
+  {
+    "text": "I'm feeling strangely alert, but not in a bad way.",
+    "target": {"luminos": 0.6, "calmos": 0.4, "rushite": 0.8, "tensin": 0.3, "bondin": 0.5}
+  },
+  {
+    "text": "Mhm, I'm listening.",
+    "target": {"luminos": 0.5, "calmos": 0.5, "rushite": 0.5, "tensin": 0.5, "bondin": 0.5}
+  },
+  {
+    "text": "Why are you doing this? It makes me so uncomfortable...",
+    "target": {"luminos": 0.2, "calmos": 0.2, "rushite": 0.6, "tensin": 0.8, "bondin": 0.2}
+  }
+]

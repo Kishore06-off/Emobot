@@ -1,0 +1,82 @@
+version: '3.8'
+
+services:
+  emobot-backend:
+    build: .
+    container_name: emobot-backend
+    ports:
+      - "8000:8000"
+    environment:
+      - GROQ_API_KEY=${GROQ_API_KEY}
+      - EMOTION_DB_PATH=/app/data/emobot.db
+      - EMOTION_LOG_LEVEL=INFO
+      - EMOTION_MAX_MEMORY=512
+      - EMOTION_RATE_LIMIT=100
+    volumes:
+      - emobot_data:/app/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    depends_on:
+      - redis
+      - postgres
+
+  emobot-frontend:
+    build: ./frontend
+    container_name: emobot-frontend
+    ports:
+      - "3000:3000"
+    environment:
+      - REACT_APP_API_URL=http://localhost:8000
+    depends_on:
+      - emobot-backend
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    container_name: emobot-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  postgres:
+    image: postgres:15-alpine
+    container_name: emobot-postgres
+    environment:
+      - POSTGRES_DB=${POSTGRES_DB:-emobot}
+      - POSTGRES_USER=${POSTGRES_USER:-emobot}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-emobot_password}
+      - POSTGRES_INITDB_ARGS=--encoding=UTF-8
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U emobot"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+volumes:
+  emobot_data:
+    driver: local
+  redis_data:
+    driver: local
+  postgres_data:
+    driver: local
+
+networks:
+  default:
+    driver: bridge
