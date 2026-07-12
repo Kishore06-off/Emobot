@@ -93,15 +93,16 @@ class LearningEngine:
             # Attachment effects
             attachment_modulation = self._get_attachment_modulation(emotion)
             
-            # Combine all influences
-            combined_influence = (
-                current_value * 0.4 +  # Current state (40%)
-                baseline_influence * 0.2 +  # Baseline (20%)
-                personality_modulation * 0.15 +  # Personality (15%)
-                environmental_modulation * 0.15 +  # Environment (15%)
-                trauma_modulation * 0.05 +  # Trauma (5%)
-                attachment_modulation * 0.05   # Attachment (5%)
+            # Build a target set-point, then bias toward it slightly instead of overwriting.
+            target_value = (
+                baseline_influence * 0.35 +
+                personality_modulation * 0.20 +
+                environmental_modulation * 0.20 +
+                trauma_modulation * 0.10 +
+                attachment_modulation * 0.10
             )
+
+            combined_influence = current_value + (target_value - current_value) * 0.12
             
             # Apply developmental stage constraints
             combined_influence = self._apply_stage_constraints(emotion, combined_influence)

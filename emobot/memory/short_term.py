@@ -14,4 +14,8 @@ class ShortTermMemory:
             self.history.pop(0)
 
     def get_recent_trend(self, emotion):
-        return sum(item['deltas'].get(emotion, 0) for item in self.history)
+        relevant = [item.get('deltas', {}) for item in self.history if isinstance(item, dict)]
+        if not relevant:
+            return 0.0
+
+        return sum(deltas.get(emotion, 0.0) for deltas in relevant) / len(relevant)

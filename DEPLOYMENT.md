@@ -47,8 +47,7 @@ docker-compose down
 pip install -r emobot/requirements.txt
 
 # Start backend
-cd emobot
-python main.py
+python -m uvicorn emobot.api:app --host 0.0.0.0 --port 8000
 
 # Start frontend (new terminal)
 cd frontend
@@ -63,20 +62,21 @@ npm run dev
 | Variable | Description | Default | Required |
 |----------|-------------|---------|----------|
 | `GROQ_API_KEY` | Groq API key for LLM | None | Yes |
-| `EMOTION_DB_PATH` | Database file path | `./data/emobot.db` | No |
-| `EMOTION_LOG_LEVEL` | Logging level | `INFO` | No |
-| `EMOTION_MAX_MEMORY` | Memory limit (MB) | `512` | No |
-| `EMOTION_RATE_LIMIT` | Messages per minute | `100` | No |
-| `EMOTION_SECRET_KEY` | Security secret key | None | Yes |
-| `EMOTION_CORS_ORIGINS` | Allowed CORS origins | `http://localhost:3000` | No |
+| `EMOBOT_DB_PATH` | Runtime data directory | `./data` | No |
+| `EMOBOT_LOG_LEVEL` | Logging level | `INFO` | No |
+| `EMOBOT_LOG_FILE` | Optional log file path | None | No |
+| `EMOBOT_SESSION_TIMEOUT` | Session timeout in seconds | `3600` | No |
+| `EMOBOT_MAX_SESSIONS` | Maximum concurrent sessions | `100` | No |
+| `EMOBOT_RATE_LIMIT_MESSAGES` | Messages per rate-limit window | `10` | No |
+| `EMOBOT_RATE_LIMIT_WINDOW` | Rate-limit window in seconds | `60` | No |
 
 ### Developmental System Settings
 
 | Variable | Description | Default |
 |----------|-------------|---------|
-| `EMOTION_LEARNING_RATE` | Learning rate for developmental system | `0.1` |
-| `EMOTION_MEMORY_CONSOLIDATION_INTERVAL` | Sleep cycle interval (seconds) | `3600` |
-| `EMOTION_TRAUMA_DECAY_RATE` | Trauma decay rate | `0.95` |
+| `EMOBOT_TICK_INTERVAL` | Background emotion tick interval in seconds | `5` |
+| `EMOBOT_COOLDOWN_LONELY` | Lonely spontaneous-response cooldown in seconds | `60` |
+| `EMOBOT_COOLDOWN_PANIC` | Panic spontaneous-response cooldown in seconds | `45` |
 
 ## Services
 
@@ -233,10 +233,10 @@ docker-compose logs emobot-backend | grep WebSocket
 
 ```bash
 # Enable debug logging
-export EMOTION_LOG_LEVEL=DEBUG
+export EMOBOT_LOG_LEVEL=DEBUG
 
 # Run with debug
-python main.py
+python -m uvicorn emobot.api:app --host 0.0.0.0 --port 8000
 ```
 
 ## Development
@@ -321,7 +321,7 @@ docker run --rm -v emotion_emobot_data:/data -v $(pwd):/backup alpine tar czf /b
 
 - Check logs: `docker-compose logs emobot-backend`
 - Health check: `curl http://localhost:8000/api/health`
-- Debug mode: Set `EMOTION_LOG_LEVEL=DEBUG`
+- Debug mode: Set `EMOBOT_LOG_LEVEL=DEBUG`
 - Performance: Monitor `docker stats emobot-backend`
 
 ### Contributing

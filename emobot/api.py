@@ -156,13 +156,23 @@ async def background_loop():
                         # Check thresholds for spontaneous events
                         if state['bondin'] < 0.2 and state['tensin'] > 0.7 and now - cooldowns.get("lonely", 0.0) >= SPONTANEOUS_COOLDOWN_LONELY:
                             await manager.broadcast_to_session(session.session_id, {"type": "log", "payload": "Spontaneous trigger threshold hit: Lonely & Stressed"})
-                            reply = await session.response_gen.generate(state, context="[Internal thought: I feel very alone and stressed right now. I should reach out to the user.]")
+                            reply = await session.response_gen.generate(
+                                state, 
+                                context="[Internal thought: I feel very alone and stressed right now. I should reach out to the user.]",
+                                user_id=session.session_id,
+                                developmental_system=session.engine.developmental_system
+                            )
                             await manager.broadcast_to_session(session.session_id, {"type": "chat", "payload": {"sender": "bot", "text": reply}})
                             cooldowns["lonely"] = now
                             
                         elif state['rushite'] > 0.85 and now - cooldowns.get("panic", 0.0) >= SPONTANEOUS_COOLDOWN_PANIC:
                             await manager.broadcast_to_session(session.session_id, {"type": "log", "payload": "Spontaneous trigger threshold hit: Panic (Rushite)"})
-                            reply = await session.response_gen.generate(state, context="[Internal thought: I have way too much adrenaline, I'm panicking! Say something!]")
+                            reply = await session.response_gen.generate(
+                                state, 
+                                context="[Internal thought: I have way too much adrenaline, I'm panicking! Say something!]",
+                                user_id=session.session_id,
+                                developmental_system=session.engine.developmental_system
+                            )
                             await manager.broadcast_to_session(session.session_id, {"type": "chat", "payload": {"sender": "bot", "text": reply}})
                             cooldowns["panic"] = now
                         
@@ -449,8 +459,11 @@ async def websocket_endpoint(websocket: WebSocket, session_id: str = None):
                 
                 # Process with session-specific components
                 try:
-                    # 1. NLP processes deltas
-                    deltas = await session.nlp.process(user_text)
+                    # Get current state for state-aware NLP
+                    current_state = session.engine.state.to_dict()
+                    
+                    # 1. NLP processes deltas with current state awareness
+                    deltas = await session.nlp.process(user_text, current_state=current_state)
                     
                     # 2. Engine updates liquid state (with user_id for developmental learning)
                     new_state = session.engine.process_deltas(deltas, user_text, user_id=session_id)
@@ -458,13 +471,18 @@ async def websocket_endpoint(websocket: WebSocket, session_id: str = None):
                     # Broadcast updated state IMMEDIATELY (so animations play)
                     await manager.broadcast_to_session(session_id, {"type": "state", "payload": to_display_state(new_state)})
                     
-                    # Fetch long-term episodic context
-                    memory_event = session.engine.episodic.get_relevant_memory(new_state)
-                    history_context = memory_event if memory_event else ""
-                    combined_context = f"{history_context} {user_text}".strip()
+                    # Fetch long-term and episodic context
+                    ltm_context = session.engine.ltm.get_relevant_context(new_state, user_text) or ""
+                    memory_event = session.engine.episodic.get_relevant_memory(new_state) or ""
                     
                     # 3. Response Generation (with user_id for developmental responses)
-                    reply = await session.response_gen.generate(new_state, context=combined_context, user_id=session_id)
+                    reply = await session.response_gen.generate(
+                        new_state, 
+                        context=f"{ltm_context} {user_text}".strip(), 
+                        episodic_memory=memory_event if memory_event else None, 
+                        user_id=session_id,
+                        developmental_system=session.engine.developmental_system
+                    )
                     
                     # Broadcast bot message
                     await manager.broadcast_to_session(session_id, {

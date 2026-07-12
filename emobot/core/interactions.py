@@ -36,14 +36,37 @@ class Interactions:
 
         Flow:
           1. Export current sigmoid snapshot (0-1 scale).
-          2. Compute per-liquid deltas vs previous snapshot.
-          3. For each liquid that SPIKED this tick, apply pressure to targets
+          2. Apply sustained coupling from baseline chronic states (always active).
+          3. Compute per-liquid deltas vs previous snapshot.
+          4. For each liquid that SPIKED this tick, apply pressure to targets
              using the interaction matrix - scaled by spike magnitude only.
-          4. Apply Bondin context rules to override reaction type.
-          5. Store current snapshot as previous for next tick.
+          5. Apply Bondin context rules to override reaction type.
+          6. Store current snapshot as previous for next tick.
         """
 
         current: dict[str, float] = state.to_dict()
+
+        # -- 0. Apply sustained coupling FIRST (always active, not spike-dependent) --
+        # Chronic high tensin continuously drains calmos and luminos (wear and tear)
+        chronic_tensin = current.get("tensin", 0.0)
+        if chronic_tensin > 0.65:
+            sustained_drain = (chronic_tensin - 0.65) * 0.08
+            state.calmos -= sustained_drain
+            state.luminos -= sustained_drain * 0.6
+
+        # Chronic low bondin continuously increases tensin (loneliness stress)
+        chronic_bondin = current.get("bondin", 0.5)
+        if chronic_bondin < 0.35:
+            loneliness_spike = (0.35 - chronic_bondin) * 0.06
+            state.tensin += loneliness_spike
+
+        # Chronic high rushite slowly drains calmos (hyper-arousal burnout)
+        chronic_rushite = current.get("rushite", 0.5)
+        if chronic_rushite > 0.75:
+            burnout_drain = (chronic_rushite - 0.75) * 0.05
+            state.calmos -= burnout_drain
+
+        state.clamp()
 
         # -- 1. Compute deltas vs last tick ------------------------------------
         # First call: no previous state yet, so all deltas = 0 (no pressure).

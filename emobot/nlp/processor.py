@@ -18,8 +18,65 @@ class NLPProcessor:
         # Initialize the VADER Sentiment Analyzer
         self.sentiment_analyzer = SentimentIntensityAnalyzer()
 
-    async def process(self, raw_text):
+    async def process(self, raw_text, current_state=None):
         deltas = {"luminos": 0.0, "calmos": 0.0, "rushite": 0.0, "tensin": 0.0, "bondin": 0.0}
+        
+        # State-aware multipliers based on current emotional state
+        negative_multiplier = 1.0
+        positive_multiplier = 1.0
+        trust_multiplier = 1.0
+        trauma_multiplier = 1.0
+        
+        if current_state:
+            # Already stressed - insults hit harder
+            if current_state.get("tensin", 0.5) > 0.7:
+                negative_multiplier = 1.5
+            # Low trust - positive words met with skepticism
+            if current_state.get("bondin", 0.5) < 0.3:
+                trust_multiplier = 0.5
+            # High stress - harder to calm down
+            if current_state.get("tensin", 0.5) > 0.6:
+                positive_multiplier = 0.7
+        
+        # Episodic trauma feedback - check for trauma triggers
+        # Check multi-word phrases first, then single words
+        trauma_phrases = [
+            "go away",
+            "shut up",
+            "never come back"
+        ]
+        trauma_keywords = {
+            "hate": "emotional_abuse",
+            "stupid": "emotional_abuse", 
+            "idiot": "emotional_abuse",
+            "worthless": "emotional_abuse",
+            "never": "abandonment",
+            "leave": "abandonment"
+        }
+        
+        text_lower = raw_text.lower()
+        
+        # Check multi-word phrases first
+        for phrase in trauma_phrases:
+            if phrase in text_lower:
+                trauma_multiplier = 1.8  # Trauma triggers hit harder
+                # Add explicit delta for trauma phrases
+                if phrase == "go away":
+                    deltas["tensin"] += 0.4
+                    deltas["bondin"] -= 0.3
+                elif phrase == "shut up":
+                    deltas["tensin"] += 0.5
+                    deltas["bondin"] -= 0.4
+                elif phrase == "never come back":
+                    deltas["tensin"] += 0.6
+                    deltas["bondin"] -= 0.5
+                break
+        else:
+            # Check single keywords
+            for keyword, trauma_type in trauma_keywords.items():
+                if keyword in text_lower:
+                    trauma_multiplier = 1.8  # Trauma triggers hit harder
+                    break
         
         # 1. Macro Analysis (Caps, Length, Engagement) = Non-verbal cues
         stripped_text = raw_text.strip()
@@ -91,21 +148,23 @@ class NLPProcessor:
         # Translate VADER compound into our physiological/emotional liquid deltas
         if compound >= 0.05:
             # Positive Sentiment (Joy/Excitement)
-            deltas["luminos"] += (compound * 0.8)  # Joy increases significantly
-            deltas["bondin"] += (compound * 0.5)   # Connection increases
-            deltas["tensin"] -= (compound * 0.3)   # Stress decreases
-            deltas["calmos"] += (compound * 0.2)   # Calmness increases slightly
+            deltas["luminos"] += (compound * 0.8 * positive_multiplier)  # Joy increases significantly
+            deltas["bondin"] += (compound * 0.5 * trust_multiplier)   # Connection increases
+            deltas["tensin"] -= (compound * 0.3 * positive_multiplier)   # Stress decreases
+            deltas["calmos"] += (compound * 0.2 * positive_multiplier)   # Calmness increases slightly
         elif compound <= -0.05:
             # Negative Sentiment (Sadness/Anger)
             abs_compound = abs(compound)
-            deltas["luminos"] -= (abs_compound * 0.8) # Joy drops significantly
-            deltas["tensin"] += (abs_compound * 0.6)  # Stress/Tension rises
-            deltas["rushite"] += (abs_compound * 0.4) # Adrenaline rises (fight or flight)
-            deltas["calmos"] -= (abs_compound * 0.5)  # Calmness drops
+            # Apply trauma multiplier to negative sentiment
+            combined_negative_multiplier = negative_multiplier * trauma_multiplier
+            deltas["luminos"] -= (abs_compound * 0.8 * combined_negative_multiplier) # Joy drops significantly
+            deltas["tensin"] += (abs_compound * 0.6 * combined_negative_multiplier)  # Stress/Tension rises
+            deltas["rushite"] += (abs_compound * 0.4 * combined_negative_multiplier) # Adrenaline rises (fight or flight)
+            deltas["calmos"] -= (abs_compound * 0.5 * combined_negative_multiplier)  # Calmness drops
             
             # If deeply negative, bonding takes a hit
             if compound <= -0.5:
-                deltas["bondin"] -= 0.3
+                deltas["bondin"] -= 0.3 * combined_negative_multiplier
 
         # 4. Micro Analysis (Specific Keyword Multipliers based on dictionary)
         # Keeps legacy word matching as fine-tuned tweaks alongside the broader model

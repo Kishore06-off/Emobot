@@ -75,7 +75,7 @@ class SessionManager:
             session_id=session_id,
             created_at=current_time,
             last_activity=current_time,
-            engine=EmotionEngine(personality_seed=personality_seed),
+            engine=EmotionEngine(personality_seed=personality_seed, session_id=session_id),
             nlp=NLPProcessor(),
             response_gen=ResponseGenerator()
         )

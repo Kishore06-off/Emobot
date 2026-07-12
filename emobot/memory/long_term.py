@@ -7,7 +7,8 @@ from emobot.config_validator import config_validator
 from emobot.logger import logger
 
 class LongTermMemory:
-    def __init__(self):
+    def __init__(self, session_id: str = None):
+        self.session_id = session_id or "default"
         self.baselines = LiquidState()
         self.user_preferences: Dict[str, any] = {}
         self.conversation_patterns: Dict[str, float] = {}
@@ -19,7 +20,7 @@ class LongTermMemory:
         """Load long-term memory from file"""
         try:
             base_dir = config_validator.get_config_value("EMOBOT_DB_PATH", "./data")
-            self.memory_file = os.path.join(base_dir, "long_term_memory.json")
+            self.memory_file = os.path.join(base_dir, f"long_term_memory_{self.session_id}.json")
             
             if os.path.exists(self.memory_file):
                 with open(self.memory_file, 'r') as f:

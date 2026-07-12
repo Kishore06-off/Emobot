@@ -17,13 +17,15 @@ from emobot.developmental.emotional_development import EmotionalDevelopmentSyste
 from emobot.developmental.learning_engine import LearningEngine
 
 class EmotionEngine:
-    def __init__(self, personality_seed: str = "default"):
+    def __init__(self, personality_seed: str = "default", session_id: str = None):
+        self.session_id = session_id or "default"
+        
         # Core emotional systems
         self.state = LiquidState()
         self.decay_sys = DecaySystem()
         self.stm = ShortTermMemory()
-        self.ltm = LongTermMemory()
-        self.episodic = EpisodicMemory()
+        self.ltm = LongTermMemory(session_id=self.session_id)
+        self.episodic = EpisodicMemory(session_id=self.session_id)
         self.conditioning = Conditioning(self.ltm)
         self.interactions = Interactions()
         
@@ -35,6 +37,7 @@ class EmotionEngine:
         # State lock for thread safety
         self._lock = asyncio.Lock()
         self.last_update = time.time()
+        self.last_user_message_time = self.last_update
         self._initialize_personality()
         
     def _initialize_personality(self):
@@ -97,15 +100,29 @@ class EmotionEngine:
         delta_time = min(now - self.last_update, 3600)
         self.last_update = now
 
+        is_user_message = text != "<tick>"
+        if is_user_message:
+            self.last_user_message_time = now
+
         # Capture emotional state before processing
         emotional_before = self.state.to_dict().copy()
 
-        # 0. Apply Episodic Modifiers (Personality Traits + Trauma/Trust)
-        trauma_mult = self.episodic.get_trauma_multiplier()
-        trust_mult = self.episodic.get_trust_multiplier()
+        # 0. Idle drift when the companion has been left alone.
+        if not is_user_message:
+            idle_seconds = now - self.last_user_message_time
+            if idle_seconds > 60:
+                idle_factor = min((idle_seconds - 60) / 240.0, 1.0)
+                self.state.bondin -= 0.01 + (0.02 * idle_factor)
+                self.state.calmos -= 0.005 + (0.01 * idle_factor)
+                self.state.tensin += 0.003 * idle_factor
+                self.state.clamp()
+
+        # 1. Compute unified episodic sensitivity (includes trauma + bonding effects)
+        episodic_sensitivity = self.episodic.get_delta_sensitivity_multiplier()
         
-        # 1. Apply immediate deltas with traits & inertia
+        # 2. Apply immediate deltas with traits, inertia, momentum, and episodic weighting
         applied_deltas = {}
+        
         for em, val in deltas.items():
             if not hasattr(self.state, em):
                 continue
@@ -113,10 +130,25 @@ class EmotionEngine:
             # Apply base sensitivity trait
             val *= self.traits["sensitivity"]
             
-            if em == "tensin" and val > 0:
-                val *= trauma_mult  # Abuse victim gets stressed faster
+            # Apply episodic sensitivity (trauma makes stress hit harder, bonding makes warmth count more)
+            # This unified multiplier replaces old trauma_mult/trust_mult (already calculated in get_delta_sensitivity_multiplier)
+            if em == "tensin":
+                val *= min(episodic_sensitivity, 1.8)
             elif em == "bondin" and val > 0:
-                val *= trust_mult  # Harder to build trust if traumatized
+                val *= min(episodic_sensitivity, 1.6)
+            else:
+                val *= episodic_sensitivity
+
+            recent_trend = self.stm.get_recent_trend(em)
+            if recent_trend != 0.0:
+                if val > 0 and recent_trend > 0:
+                    val *= 1.0 + min(recent_trend, 0.4)
+                elif val < 0 and recent_trend < 0:
+                    val *= 1.0 + min(abs(recent_trend), 0.4)
+                elif val > 0 and recent_trend < 0:
+                    val *= max(0.6, 1.0 - min(abs(recent_trend), 0.4) * 0.5)
+                elif val < 0 and recent_trend > 0:
+                    val *= max(0.6, 1.0 - min(recent_trend, 0.4) * 0.5)
 
             current = getattr(self.state, em)
             
@@ -142,7 +174,7 @@ class EmotionEngine:
         self.decay_sys.apply_homeostasis(self.state, self.ltm.get_baselines(), actual_delta_time)
 
         # 4. Apply developmental learning modifications
-        if user_id and text != "<tick>":
+        if user_id and is_user_message:
             # Generate developmental response
             developmental_response = self.developmental_system.generate_developmentally_appropriate_response(
                 self.state.to_dict(), text, user_id
@@ -168,6 +200,7 @@ class EmotionEngine:
             proactive_action = "conflict_avoidance"
 
         if text != "<tick>":
+            self.stm.add_interaction(text, applied_deltas)
             episode_type = self.episodic.check_and_record(text, state_dict)
             if episode_type:
                 log.info(f"FLASHBULB MEMORY RECORDED: {episode_type}")

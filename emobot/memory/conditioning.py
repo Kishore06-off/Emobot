@@ -24,3 +24,4 @@ class Conditioning:
             setattr(baselines, attr, new_b)
             
         baselines.clamp()
+        self.ltm._save_memory()

@@ -1,5 +1,8 @@
 import React, { useState, useEffect, useRef } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion as Motion, AnimatePresence } from "framer-motion";
+
+const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
+const WS_BASE_URL = import.meta.env.VITE_WS_URL || "ws://localhost:8000/ws/chat";
 
 const EMOTION_CONFIG = {
   luminos: { label: "Luminos (Joy)", color: "bg-yellow-400", hex: "#facc15" },
@@ -30,30 +33,52 @@ export default function EmobotUI() {
   const [history, setHistory] = useState([50, 50, 50, 50, 50, 50, 50, 50, 50, 50]);
 
   const [developmentalData, setDevelopmentalData] = useState(null);
-  const [showDevelopmentalPanel, setShowDevelopmentalPanel] = useState(false);
   const [connectionError, setConnectionError] = useState(null);
   const [sessionId, setSessionId] = useState(null);
-  const [reconnectAttempts, setReconnectAttempts] = useState(0);
   const [status, setStatus] = useState("Connecting...");
 
   const messagesEndRef = useRef(null);
   const wsRef = useRef(null);
+  const reconnectAttemptsRef = useRef(0);
+  const reconnectTimeoutRef = useRef(null);
 
   useEffect(() => { messagesEndRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages]);
 
   useEffect(() => {
-    const connectWebSocket = () => {
+    let cancelled = false;
+
+    const ensureSession = async () => {
+      if (sessionId) return sessionId;
+
+      const response = await fetch(`${API_BASE_URL}/api/session/create`, { method: "POST" });
+      if (!response.ok) {
+        throw new Error("Could not create an Emobot session.");
+      }
+
+      const session = await response.json();
+      if (!session.session_id) {
+        throw new Error("Backend did not return a session id.");
+      }
+
+      if (!cancelled) {
+        setSessionId(session.session_id);
+      }
+      return null;
+    };
+
+    const connectWebSocket = async () => {
       try {
-        const wsUrl = sessionId 
-          ? `ws://localhost:8000/ws/chat?session_id=${sessionId}`
-          : "ws://localhost:8000/ws/chat";
+        const activeSessionId = await ensureSession();
+        if (cancelled || !activeSessionId) return;
+
+        const wsUrl = `${WS_BASE_URL}?session_id=${activeSessionId}`;
         
         wsRef.current = new WebSocket(wsUrl);
         setConnectionError(null);
         
         wsRef.current.onopen = () => {
           setStatus("Online (Idle)");
-          setReconnectAttempts(0);
+          reconnectAttemptsRef.current = 0;
         };
         
         wsRef.current.onmessage = (event) => {
@@ -114,13 +139,13 @@ export default function EmobotUI() {
         
         wsRef.current.onclose = (event) => {
           setStatus("Disconnected");
-          if (!event.wasClean && reconnectAttempts < 5) {
+          if (!event.wasClean && reconnectAttemptsRef.current < 5) {
             setConnectionError("Connection lost. Attempting to reconnect...");
-            setTimeout(() => {
-              setReconnectAttempts(prev => prev + 1);
+            reconnectAttemptsRef.current += 1;
+            reconnectTimeoutRef.current = setTimeout(() => {
               connectWebSocket();
-            }, 2000 * Math.pow(2, reconnectAttempts)); // Exponential backoff
-          } else if (reconnectAttempts >= 5) {
+            }, 2000 * Math.pow(2, reconnectAttemptsRef.current - 1));
+          } else if (reconnectAttemptsRef.current >= 5) {
             setConnectionError("Failed to reconnect after multiple attempts. Please refresh the page.");
           }
         };
@@ -141,46 +166,15 @@ export default function EmobotUI() {
     connectWebSocket();
     
     return () => {
+      cancelled = true;
+      if (reconnectTimeoutRef.current) {
+        clearTimeout(reconnectTimeoutRef.current);
+      }
       if (wsRef.current) {
         wsRef.current.close();
       }
     };
-  }, [sessionId, reconnectAttempts]);
-
-  const fetchDevelopmentalData = async () => {
-    if (!sessionId) return;
-    
-    try {
-      const response = await fetch(`http://localhost:8000/api/developmental/${sessionId}/state`);
-      if (response.ok) {
-        const data = await response.json();
-        setDevelopmentalData(data);
-      }
-    } catch (error) {
-      console.error("Failed to fetch developmental data:", error);
-    }
-  };
-  
-  const triggerSleepCycle = async () => {
-    if (!sessionId) return;
-    
-    try {
-      const response = await fetch(`http://localhost:8000/api/developmental/${sessionId}/sleep`, {
-        method: 'POST'
-      });
-      if (response.ok) {
-        const data = await response.json();
-        setMessages(prev => [...prev, { 
-          id: Date.now(), 
-          sender: "system", 
-          text: `Sleep cycle completed: ${data.message}`,
-          emotion: "calmos"
-        }]);
-      }
-    } catch (error) {
-      console.error("Failed to trigger sleep cycle:", error);
-    }
-  };
+  }, [sessionId]);
 
   const handleSendMessage = (e) => {
     e.preventDefault();
@@ -215,7 +209,7 @@ export default function EmobotUI() {
       
       <AnimatePresence>
         {isStressed && (
-          <motion.div 
+          <Motion.div 
             initial={{ opacity: 0 }} animate={{ opacity: [0.1, 0.3, 0.1] }} exit={{ opacity: 0 }}
             transition={{ duration: 0.5, repeat: Infinity }}
             className="absolute inset-0 bg-red-600 pointer-events-none z-50 mix-blend-color-burn" 
@@ -227,23 +221,31 @@ export default function EmobotUI() {
 
       {/* HEADER: BIG TEXT */}
       <div className="relative z-10 w-full pt-10 pb-4 flex flex-col items-center">
-         <motion.h1 
+         <Motion.h1 
            key={getEmotionalStateLabel(emotions)}
            initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }}
            className="text-5xl font-black tracking-tight text-white mb-2"
          >
            {getEmotionalStateLabel(emotions)}
-         </motion.h1>
+         </Motion.h1>
          <div className="text-sm font-mono text-gray-400 flex items-center gap-2">
             <span className="relative flex h-3 w-3"><span className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${EMOTION_CONFIG[dominantEmotion].color}`}></span><span className={`relative inline-flex rounded-full h-3 w-3 ${EMOTION_CONFIG[dominantEmotion].color}`}></span></span>
             {status}
          </div>
+         {connectionError && (
+           <div className="mt-2 text-xs font-mono text-red-300">{connectionError}</div>
+         )}
+         {developmentalData && (
+           <div className="mt-2 text-xs font-mono text-gray-500">
+             Stage: {developmentalData.stage} / Age: {developmentalData.age}
+           </div>
+         )}
       </div>
 
       <div className="relative z-10 flex w-full max-w-[1600px] mx-auto px-6 pb-6 gap-8 h-full min-h-0 flex-row">
         
         {/* Left: Chat */}
-        <motion.div 
+        <Motion.div 
           className="flex flex-col flex-1 bg-white/5 backdrop-blur-xl border border-white/10 rounded-[2rem] shadow-2xl relative z-20"
           animate={{ x: isStressed ? [0, -3, 3, -3, 3, 0] : 0 }}
           transition={{ duration: 0.1, repeat: isStressed ? Infinity : 0, repeatDelay: 1 }}
@@ -251,7 +253,7 @@ export default function EmobotUI() {
           <div className="flex-1 overflow-y-auto p-6 space-y-6 scroll-smooth pr-4 [&::-webkit-scrollbar]:w-1 [&::-webkit-scrollbar-thumb]:bg-white/10 [&::-webkit-scrollbar-thumb]:rounded-full">
             <AnimatePresence initial={false}>
               {messages.map((m) => (
-                <motion.div
+                <Motion.div
                   key={m.id} initial={{ opacity: 0, y: 15, scale: 0.95 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ type: "spring", stiffness: 200, damping: 15 }}
                   className={`flex ${m.sender === "user" ? "justify-end" : "justify-start"}`}
                 >
@@ -262,11 +264,11 @@ export default function EmobotUI() {
                   }`}>
                     <div className="leading-relaxed whitespace-pre-wrap font-medium">
                         {m.text === "..." ? (
-                          <div className="flex gap-2 py-2 items-center"><motion.div animate={{y: [0, -5, 0]}} transition={{duration: 0.6, repeat: Infinity, delay: 0}} className="w-2 h-2 bg-gray-400 rounded-full" /><motion.div animate={{y: [0, -5, 0]}} transition={{duration: 0.6, repeat: Infinity, delay: 0.2}} className="w-2 h-2 bg-gray-400 rounded-full" /><motion.div animate={{y: [0, -5, 0]}} transition={{duration: 0.6, repeat: Infinity, delay: 0.4}} className="w-2 h-2 bg-gray-400 rounded-full" /></div>
+                          <div className="flex gap-2 py-2 items-center"><Motion.div animate={{y: [0, -5, 0]}} transition={{duration: 0.6, repeat: Infinity, delay: 0}} className="w-2 h-2 bg-gray-400 rounded-full" /><Motion.div animate={{y: [0, -5, 0]}} transition={{duration: 0.6, repeat: Infinity, delay: 0.2}} className="w-2 h-2 bg-gray-400 rounded-full" /><Motion.div animate={{y: [0, -5, 0]}} transition={{duration: 0.6, repeat: Infinity, delay: 0.4}} className="w-2 h-2 bg-gray-400 rounded-full" /></div>
                         ) : m.text}
                      </div>
                   </div>
-                </motion.div>
+                </Motion.div>
               ))}
             </AnimatePresence>
             <div ref={messagesEndRef} />
@@ -278,17 +280,17 @@ export default function EmobotUI() {
               <button type="submit" className="absolute right-2 p-3 bg-white/5 hover:bg-white/10 rounded-full transition-colors text-white">Send</button>
             </form>
           </div>
-        </motion.div>
+        </Motion.div>
 
         {/* Center: Glowing Visual Brain */}
         <div className="w-[300px] flex items-center justify-center relative flex-shrink-0 z-0">
-           <motion.div 
+           <Motion.div 
             className={`absolute rounded-full filter blur-[50px] mix-blend-screen opacity-80 ${EMOTION_CONFIG[dominantEmotion].color}`}
             animate={{ scale: [1, 1.1 + (emotions.rushite/200), 1], opacity: [0.6, 0.9, 0.6] }}
             transition={{ duration: heartbeatDuration, repeat: Infinity, ease: "easeInOut" }}
             style={{ width: "250px", height: "250px" }}
           />
-          <motion.div 
+          <Motion.div 
             className="w-[120px] h-[120px] rounded-full bg-black/40 backdrop-blur-xl border border-white/20 shadow-[0_0_50px_rgba(255,255,255,0.1)] flex items-center justify-center relative z-10"
             animate={{
               x: emotions.rushite > 70 ? ["-2px", "2px", "-2px"] : ["0px", "0px"],
@@ -297,7 +299,7 @@ export default function EmobotUI() {
             transition={{ duration: 0.1, repeat: Infinity }}
           >
              <span className="text-[10px] uppercase tracking-widest text-gray-400 font-bold mix-blend-plus-lighter">Core Active</span>
-          </motion.div>
+          </Motion.div>
         </div>
 
         {/* Right: Dashboard & Evolution Graph */}
@@ -315,7 +317,7 @@ export default function EmobotUI() {
                     </span>
                   </div>
                   <div className="h-1 w-full bg-white/5 rounded-full overflow-hidden relative">
-                    <motion.div 
+                    <Motion.div 
                       className={`absolute top-0 left-0 h-full ${config.color}`}
                       style={{ boxShadow: `0 0 10px ${config.hex}`}}
                       initial={{ width: 0 }}
@@ -338,7 +340,7 @@ export default function EmobotUI() {
                       <stop offset="100%" stopColor={EMOTION_CONFIG[dominantEmotion].hex} stopOpacity="1" />
                     </linearGradient>
                   </defs>
-                  <motion.path 
+                  <Motion.path 
                     fill="none" stroke="url(#grad)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" 
                     animate={{ d: `M ${history.map((val, i) => `${i * 11},${100 - val}`).join(" L ")}` }}
                     transition={{ type: "spring", bounce: 0, duration: 0.5 }}

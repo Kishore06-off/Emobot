@@ -8,10 +8,11 @@ from contextlib import contextmanager
 from emobot.config_validator import config_validator
 
 class EpisodicMemory:
-    def __init__(self, storage_path=None):
+    def __init__(self, session_id: str = None, storage_path=None):
+        self.session_id = session_id or "default"
         if storage_path is None:
             base_dir = config_validator.get_config_value("EMOBOT_DB_PATH", "./data")
-            self.storage_path = os.path.join(base_dir, "episodes.db")
+            self.storage_path = os.path.join(base_dir, f"episodes_{self.session_id}.db")
         else:
             self.storage_path = storage_path
 
@@ -132,6 +133,21 @@ class EpisodicMemory:
         abuse = sum(1 for ep in self.episodes if ep.get("type") in ["severe_abuse", "panic_attack"])
         val = 1.0 + (bonding * 0.1) - (abuse * 0.1)
         return max(0.5, min(1.5, val))
+
+    def get_delta_sensitivity_multiplier(self):
+        # Returns a multiplier (0.5 to 2.0) that scales how much NEW input affects emotions.
+        # Trauma makes new stress more impactful; bonding makes new warmth more impactful.
+        # This creates path-dependent emotional response (not stateless).
+        trauma_events = sum(1 for ep in self.episodes if ep.get("type") in ["severe_abuse", "abandonment"])
+        bonding_events = sum(1 for ep in self.episodes if ep.get("type") == "deep_bonding")
+        panic_events = sum(1 for ep in self.episodes if ep.get("type") == "panic_attack")
+
+        # Trauma sensitizes the system to stress
+        trauma_sensitivity = 1.0 + (trauma_events * 0.15) + (panic_events * 0.1)
+        # Bonding dampens reactivity (feels safer)
+        bonding_dampening = max(0.8, 1.0 - (bonding_events * 0.1))
+
+        return min(2.0, trauma_sensitivity * bonding_dampening)
 
     def get_relevant_memory(self, current_state_dict):
         # Specific Event Recall: Resurface a past meaningful interaction if the 

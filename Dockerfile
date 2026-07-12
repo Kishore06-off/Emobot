@@ -4,13 +4,12 @@ FROM python:3.11-slim
 # Set environment variables
 ENV PYTHONUNBUFFERED=1
 ENV PYTHONDONTWRITEBYTECODE=1
-ENV EMOTION_DB_PATH=/app/data/emobot.db
-ENV EMOTION_LOG_LEVEL=INFO
-ENV EMOTION_MAX_MEMORY=512
-ENV EMOTION_RATE_LIMIT=100
+ENV EMOBOT_DB_PATH=/app/data
+ENV EMOBOT_LOG_LEVEL=INFO
 
 # Install system dependencies
 RUN apt-get update && apt-get install -y \
+    curl \
     gcc \
     g++ \
     libpq-dev \
@@ -28,7 +27,6 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Copy application code
 COPY emobot/ ./emobot/
 COPY frontend/ ./frontend/
-COPY main.py .
 COPY README.md .
 
 # Create data directory
@@ -47,4 +45,4 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
     CMD curl -f http://localhost:8000/api/health || exit 1
 
 # Start command
-CMD ["python", "main.py"]
+CMD ["python", "-m", "uvicorn", "emobot.api:app", "--host", "0.0.0.0", "--port", "8000"]

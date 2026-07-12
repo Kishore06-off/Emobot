@@ -91,26 +91,25 @@ class ResponseGenerator:
                 best_template = t
         return best_template.get("text", "") if best_template else ""
 
-    async def generate(self, state_dict, context="User said something.", episodic_memory=None, user_id=None):
+    async def generate(self, state_dict, context="User said something.", episodic_memory=None, user_id=None, developmental_system=None):
         # If no Groq client, use fallback immediately
         if not self.client:
             return self.fallback_generator.generate_fallback(state_dict, context)
         
         # Try to get developmental response first
-        if user_id:
+        if user_id and developmental_system:
             try:
-                from emobot.developmental.emotional_development import emotional_development
-                developmental_response = emotional_development.generate_developmentally_appropriate_response(
+                developmental_response = developmental_system.generate_developmentally_appropriate_response(
                     state_dict, context, user_id
                 )
                 
                 # For developmental stages, use simpler responses or blend with LLM
-                dev_state = emotional_development.get_developmental_state()
+                dev_state = developmental_system.get_developmental_state()
                 if dev_state["stage"] in ["infancy", "early_childhood"]:
                     return developmental_response
                 elif dev_state["stage"] == "play_age":
                     # Blend developmental response with LLM
-                        context = f"[Developmental context: {developmental_response}] {context}"
+                    context = f"[Developmental context: {developmental_response}] {context}"
             except Exception as e:
                 print(f"Developmental system error: {e}")
         

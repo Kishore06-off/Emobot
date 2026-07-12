@@ -188,13 +188,13 @@ class ProductionEmobot:
             # Process developmental experience
             developmental_system.process_developmental_experience(
                 message, session_id, state, 
-                await session['response_generator'].generate(state, context=message, user_id=session_id)
+                await session['response_generator'].generate(state, context=message, user_id=session_id, developmental_system=developmental_system)
             )
             
             # Apply developmental modifications
             modified_state = learning_engine.integrate_learning_with_emotion_engine(
                 state, message, session_id, 
-                await session['response_generator'].generate(state, context=message, user_id=session_id)
+                await session['response_generator'].generate(state, context=message, user_id=session_id, developmental_system=developmental_system)
             )
             
             # Update session state

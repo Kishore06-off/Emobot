@@ -25,13 +25,18 @@ class InteractionService:
         # 2. Engine updates liquid state (with user_id for developmental learning)
         new_state = session.engine.process_deltas(deltas, user_text, user_id=session_id)
 
-        # Fetch long-term episodic context
-        memory_event = session.engine.episodic.get_relevant_memory(new_state)
-        history_context = memory_event if memory_event else ""
-        combined_context = f"{history_context} {user_text}".strip()
+        # Fetch long-term and episodic context
+        ltm_context = session.engine.ltm.get_relevant_context(new_state, user_text) or ""
+        memory_event = session.engine.episodic.get_relevant_memory(new_state) or ""
 
         # 3. Response Generation
-        reply = await session.response_gen.generate(new_state, context=combined_context, user_id=session_id)
+        reply = await session.response_gen.generate(
+            new_state, 
+            context=f"{ltm_context} {user_text}".strip(), 
+            episodic_memory=memory_event if memory_event else None, 
+            user_id=session_id,
+            developmental_system=session.engine.developmental_system
+        )
 
         dominant_emotion = max(EMOTION_KEYS, key=lambda emotion: new_state.get(emotion, 0.0))
 
